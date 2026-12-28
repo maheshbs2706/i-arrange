@@ -169,6 +169,21 @@ class ThumbDelegate(QStyledItemDelegate):
             self.cache[id(p)] = pm
         return pm
 
+    @staticmethod
+    def _paint_number(painter, r: QRectF, number: int):
+        painter.save()
+        f = painter.font()
+        f.setPixelSize(12)
+        f.setBold(True)
+        painter.setFont(f)
+        tag = QRectF(r.left() + 8, r.top() + 8, max(26, painter.fontMetrics().horizontalAdvance(str(number)) + 14), 20)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(14, 16, 24, 210))
+        painter.drawRoundedRect(tag, 10, 10)
+        painter.setPen(QColor(TEXT))
+        painter.drawText(tag, Qt.AlignCenter, str(number))
+        painter.restore()
+
     def paint(self, painter, option, index):
         p: Photo = index.data(Qt.UserRole)
         r = QRectF(option.rect).adjusted(6, 6, -6, -6)
@@ -187,6 +202,7 @@ class ThumbDelegate(QStyledItemDelegate):
         if self.verdicts and p.analyzed and p.status == "reject":
             painter.fillRect(r, QColor(10, 12, 20, 105))
         painter.setClipping(False)
+        self._paint_number(painter, r, index.data(Qt.UserRole + 1))
 
         selected = bool(option.state & QStyle.State_Selected)
         if selected:
@@ -958,11 +974,12 @@ class MainWindow(QMainWindow):
         self.list.setUpdatesEnabled(False)
         self.list.clear()
         row = 0
-        for p in self.photos:
+        for number, p in enumerate(self.photos, 1):  # position in the folder: same number on every tab
             if not self._visible(p):
                 continue
             it = QListWidgetItem()
             it.setData(Qt.UserRole, p)
+            it.setData(Qt.UserRole + 1, number)
             it.setSizeHint(self.delegate.cell)
             self.list.addItem(it)
             if cur is p:
