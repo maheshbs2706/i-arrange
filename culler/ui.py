@@ -415,7 +415,7 @@ class MainWindow(QMainWindow):
         self.photos: list[Photo] = []
         self.worker: PoolWorker | None = None
         self._dirty = False  # unsaved culling decisions
-        self.manual_mode = False  # culling by hand: no analysis, every photo starts as Keep
+        self.manual_mode = False  # culling by hand: no analysis, every photo starts as Reject
 
         root = QWidget()
         root.setObjectName("root")
@@ -469,7 +469,7 @@ class MainWindow(QMainWindow):
         self.btn_manual = QPushButton("Cull Manually")
         self.btn_manual.setObjectName("manualBtn")
         self.btn_manual.setCursor(Qt.PointingHandCursor)
-        self.btn_manual.setToolTip("Skip the analysis: every photo starts as Keep and you mark them yourself")
+        self.btn_manual.setToolTip("Skip the analysis: every photo starts as Reject and you mark the ones to keep")
         self.btn_manual.clicked.connect(self.start_manual)
         hl.addWidget(self.btn_start)
         hl.addWidget(self.btn_manual)
@@ -698,7 +698,7 @@ class MainWindow(QMainWindow):
             "Open a folder of JPEG / ARW photos (or drop one on the window).\n\n"
             "The app flags blurry, badly exposed and duplicate shots. Move the Strictness slider to be more "
             "or less aggressive.\n\n"
-            "Or press Cull Manually to skip the analysis: every photo starts as Keep and you mark them yourself.\n\n"
+            "Or press Cull Manually to skip the analysis: every photo starts as Reject and you mark the ones to keep.\n\n"
             "Keys:\n  K  keep      X  reject      D  mark as duplicate      A  clear your mark\n"
             "  Arrow keys  move between photos\n  Mouse wheel / double-click  zoom the preview\n"
             "  Ctrl+S  save the culling\n\n"
@@ -786,7 +786,7 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _mark_by_hand(photos: list[Photo]):
         for p in photos:
-            p.analyzed, p.auto_status, p.reason = True, "keep", "not marked yet"
+            p.analyzed, p.auto_status, p.reason = True, "reject", "not marked yet"
 
     def _show_manual(self):
         self.manual_mode = True

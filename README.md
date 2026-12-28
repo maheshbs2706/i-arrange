@@ -186,8 +186,8 @@ example "Group 6: #1 of 4".
 
 ### Manual culling
 
-Press **Cull Manually** instead of **Start Culling** to skip the analysis. Every photo starts as **Keep**, and you
-mark rejects (**X**) and duplicates (**D**) yourself. The strictness slider is off in this mode. Save, resume and
+Press **Cull Manually** instead of **Start Culling** to skip the analysis. Every photo starts as **Reject**, and you
+mark the keepers (**K**) yourself, plus duplicates (**D**) if you want them listed. The strictness slider is off in this mode. Save, resume and
 Export work the same way.
 
 ### Save and resume
