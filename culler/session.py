@@ -26,7 +26,7 @@ def session_path(folder: str | Path) -> Path:
     return Path(folder) / FILE_NAME
 
 
-def save(folder: str | Path, photos: list[Photo], strictness: float) -> Path:
+def save(folder: str | Path, photos: list[Photo], strictness: float, manual_mode: bool = False) -> Path:
     entries = {}
     for p in photos:
         if not p.analyzed:
@@ -44,6 +44,7 @@ def save(folder: str | Path, photos: list[Photo], strictness: float) -> Path:
         "format": FORMAT_VERSION,
         "saved_at": datetime.now().isoformat(timespec="seconds"),
         "strictness": strictness,
+        "mode": "manual" if manual_mode else "auto",
         "photos": entries,
     }
     path = session_path(folder)

@@ -74,6 +74,9 @@ QPushButton#startBtn { border: none; border-radius: 12px; padding: 12px 24px; fo
     color: white; background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 @ACCENT@, stop:1 @ACCENT2@); }
 QPushButton#startBtn:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #7478ff, stop:1 #9b73f8); }
 QPushButton#startBtn:disabled { background: #232842; color: #5b6080; }
+QPushButton#manualBtn { background: #232842; border: 1.5px solid #4a4ec7; border-radius: 12px; padding: 12px 18px;
+    font-size: 14px; font-weight: 600; }
+QPushButton#manualBtn:hover { background: #2b3050; }
 QPushButton#cancelBtn { border: 1.5px solid @RED@; border-radius: 12px; padding: 12px 24px; font-size: 14px;
     font-weight: 700; background: rgba(239,68,68,0.10); }
 QPushButton#cancelBtn:hover { background: rgba(239,68,68,0.22); }
@@ -412,6 +415,7 @@ class MainWindow(QMainWindow):
         self.photos: list[Photo] = []
         self.worker: PoolWorker | None = None
         self._dirty = False  # unsaved culling decisions
+        self.manual_mode = False  # culling by hand: no analysis, every photo starts as Keep
 
         root = QWidget()
         root.setObjectName("root")
@@ -462,7 +466,13 @@ class MainWindow(QMainWindow):
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setMinimumWidth(185)
         self.btn_cancel.clicked.connect(self.cancel_culling)
+        self.btn_manual = QPushButton("Cull Manually")
+        self.btn_manual.setObjectName("manualBtn")
+        self.btn_manual.setCursor(Qt.PointingHandCursor)
+        self.btn_manual.setToolTip("Skip the analysis: every photo starts as Keep and you mark them yourself")
+        self.btn_manual.clicked.connect(self.start_manual)
         hl.addWidget(self.btn_start)
+        hl.addWidget(self.btn_manual)
         hl.addWidget(self.btn_cancel)
 
         self.stats = QLabel("No folder\nJPEG / ARW")
@@ -626,6 +636,11 @@ class MainWindow(QMainWindow):
         self._debounce.setInterval(120)
         self._debounce.timeout.connect(self._apply_strictness)
 
+        # clicking a control must not take the keyboard away from the grid, or the arrow keys stop working
+        for w in (*self.findChildren(QPushButton), *self.findChildren(QToolButton), self.strict):
+            w.setFocusPolicy(Qt.NoFocus)
+        self.list.setFocus()
+
         self.state = "idle"
         self.set_state("idle")
 
@@ -640,11 +655,15 @@ class MainWindow(QMainWindow):
         self.btn_cancel.setVisible(state == "analyzing")
         self.btn_start.setEnabled(state == "loaded")
         self.btn_start.setText("  Culling Complete" if results else "  Start Culling")
+        if results and self.manual_mode:
+            self.btn_start.setText("  Manual Culling")
+        self.btn_manual.setVisible(state == "loaded")
         self.delegate.verdicts = results
         self.list.viewport().update()
-        self.strict.setEnabled(results)
-        self.strict_lbl.setEnabled(results)
-        self.strict_val.setEnabled(results)
+        auto = results and not self.manual_mode  # strictness only means something for analysed photos
+        self.strict.setEnabled(auto)
+        self.strict_lbl.setEnabled(auto)
+        self.strict_val.setEnabled(auto)
         self._set_actions_enabled(results)
         for key in ("keep", "reject", "dup"):
             self.tab_btns[key].setEnabled(results)
@@ -679,7 +698,8 @@ class MainWindow(QMainWindow):
             "Open a folder of JPEG / ARW photos (or drop one on the window).\n\n"
             "The app flags blurry, badly exposed and duplicate shots. Move the Strictness slider to be more "
             "or less aggressive.\n\n"
-            "Keys:\n  K  keep      X  reject      D  mark as duplicate      A  back to automatic\n"
+            "Or press Cull Manually to skip the analysis: every photo starts as Keep and you mark them yourself.\n\n"
+            "Keys:\n  K  keep      X  reject      D  mark as duplicate      A  clear your mark\n"
             "  Arrow keys  move between photos\n  Mouse wheel / double-click  zoom the preview\n"
             "  Ctrl+S  save the culling\n\n"
             "Save writes your decisions to a small file next to the photos; reopen the folder later and the app "
@@ -738,9 +758,10 @@ class MainWindow(QMainWindow):
     def on_loaded(self, photos: list[Photo]):
         self.photos = photos
         self._dirty = False
+        self.manual_mode = False
         self.progress.setValue(0)
         self.set_state("loaded")
-        self.preview.set_empty_text("Photos loaded. Press “Start Culling” to analyse them.")
+        self.preview.set_empty_text("Photos loaded. Press “Start Culling” or “Cull Manually”.")
         self.refresh_list()
         self._offer_restore()
 
@@ -751,6 +772,27 @@ class MainWindow(QMainWindow):
         for p in self.photos:
             p.analyzed, p.manual, p.manual_reason = False, None, ""
         self._run_analysis(self.photos)
+
+    def start_manual(self):
+        """Cull by hand: skip the analysis and go straight to marking photos."""
+        if self.state != "loaded" or not self.photos:
+            return
+        for p in self.photos:
+            p.manual, p.manual_reason = None, ""
+        self._mark_by_hand(self.photos)
+        self._dirty = False  # nothing to lose until the first mark
+        self._show_manual()
+
+    @staticmethod
+    def _mark_by_hand(photos: list[Photo]):
+        for p in photos:
+            p.analyzed, p.auto_status, p.reason = True, "keep", "not marked yet"
+
+    def _show_manual(self):
+        self.manual_mode = True
+        self.set_state("results")
+        self.preview.set_empty_text("Select a photo")
+        self.refresh_list()
 
     def _run_analysis(self, todo: list[Photo]):
         """Analyse the given photos in place (all of them, or just the ones a saved session lacks)."""
@@ -803,7 +845,7 @@ class MainWindow(QMainWindow):
         if self.state != "results" or not self.folder:
             return False
         try:
-            path = session.save(self.folder, self.photos, self.strict.value() / 100)
+            path = session.save(self.folder, self.photos, self.strict.value() / 100, self.manual_mode)
         except OSError as e:
             QMessageBox.warning(self, "Could not save", f"The culling could not be saved:\n{e}")
             return False
@@ -835,6 +877,12 @@ class MainWindow(QMainWindow):
         self.strict.blockSignals(False)
         self.strict_val.setText(f"{self.strict.value()}%")
         missing = session.apply(self.photos, data)
+        if data.get("mode") == "manual":
+            self._mark_by_hand(self.photos)  # includes any photos added since the save
+            self._dirty = False
+            self._show_manual()
+            self._flash("Culling loaded")
+            return
         if missing:  # photos added since the save: analyse just those
             self._run_analysis(missing)
             return
@@ -945,8 +993,7 @@ class MainWindow(QMainWindow):
         else:
             counts = (("all", "All", n), ("keep", "Keep", None), ("reject", "Reject", None), ("dup", "Dupes", None))
             if self.state == "loaded":
-                self.counts.setText(f"<b>{_fmt(n)}</b> photos loaded &nbsp;•&nbsp; "
-                                    f"<span style='color:{MUTED}'>Step 2: press Start Culling</span>")
+                self.counts.setText(f"<b>{_fmt(n)}</b> photos loaded")
         for key, label, cnt in counts:
             self.tab_btns[key].setText(f" {label} ({'–' if cnt is None else _fmt(cnt)})")
 
@@ -983,7 +1030,9 @@ class MainWindow(QMainWindow):
         self.preview.set_nav(self.list.currentRow() + 1, self.list.count())
         reason = ("Marked by you" + (" as duplicate" if p.manual_reason else "")) if p.manual \
             else p.reason[:1].upper() + p.reason[1:]
-        parts = [f"<b>{p.name}</b>", reason, f"Score {p.score:.0f}", f"Sharpness {p.sharp_norm:.2f}"]
+        parts = [f"<b>{p.name}</b>", reason]
+        if not self.manual_mode:
+            parts += [f"Score {p.score:.0f}", f"Sharpness {p.sharp_norm:.2f}"]
         if p.n_faces:
             parts.append(f"{p.n_faces} face{'s' if p.n_faces != 1 else ''}")
         if p.eyes_hint:

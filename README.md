@@ -184,6 +184,12 @@ Changing a photo's status removes it from a tab it no longer belongs to straight
 preview shows the reason, the score, the sharpness, the number of faces and the photo's place in its group, for
 example "Group 6: #1 of 4".
 
+### Manual culling
+
+Press **Cull Manually** instead of **Start Culling** to skip the analysis. Every photo starts as **Keep**, and you
+mark rejects (**X**) and duplicates (**D**) yourself. The strictness slider is off in this mode. Save, resume and
+Export work the same way.
+
 ### Save and resume
 
 **Save** (or Ctrl+S) writes `i-arrange-session.json` into the photo folder. It stores each photo's analysis numbers,
